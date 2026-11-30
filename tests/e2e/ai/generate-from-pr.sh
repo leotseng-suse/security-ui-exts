@@ -6,19 +6,22 @@
 #   ai/generate-from-pr.sh --pr 12                     # PR description and diff from GitHub (gh)
 #
 # Needs RANCHER_URL, TEST_USERNAME and TEST_PASSWORD (environment or tests/.env) for a Rancher that
-# runs the PR's build of the extension. Options: --max-turns N (80), --model NAME, --repeat N (2).
+# runs the PR's build of the extension. Options: --max-turns N (80), --model NAME (main session),
+# --agent-model NAME (the Playwright agents, which ask for "sonnet"), --repeat N (2).
 set -euo pipefail
 
 pr='' body='' base='main' max_turns=80 model='' repeat=2
 while [ $# -gt 0 ]; do
   case "$1" in
-    --pr)        pr=$2; shift 2 ;;
-    --body)      body=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); shift 2 ;;
-    --base)      base=$2; shift 2 ;;
-    --max-turns) max_turns=$2; shift 2 ;;
-    --model)     model=$2; shift 2 ;;
-    --repeat)    repeat=$2; shift 2 ;;
-    -h|--help)   sed -n '2,10p' "$0"; exit 0 ;;
+    --pr)          pr=$2; shift 2 ;;
+    --body)        body=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); shift 2 ;;
+    --base)        base=$2; shift 2 ;;
+    --max-turns)   max_turns=$2; shift 2 ;;
+    --model)       model=$2; shift 2 ;;
+    # On Bedrock/Vertex the "sonnet" alias resolves to an older pinned model unless this is set.
+    --agent-model) export ANTHROPIC_DEFAULT_SONNET_MODEL=$2; shift 2 ;;
+    --repeat)      repeat=$2; shift 2 ;;
+    -h|--help)     sed -n '2,11p' "$0"; exit 0 ;;
     *)           echo "unknown option: $1" >&2; exit 64 ;;
   esac
 done
@@ -65,7 +68,10 @@ args=(
   -p
   --mcp-config .mcp.json --strict-mcp-config   # only the Playwright test server, also on a dev machine
   --permission-mode default                    # anything not allowed below is denied
-  --allowedTools Read Write Edit Glob Grep Agent mcp__playwright-test 'Bash(npx playwright test:*)'
+  --allowedTools Read Write Edit Glob Grep Agent mcp__playwright-test
+  # No shell at all: Claude Code lets read-only commands (cat, env, ...) through even when Bash is not
+  # allowed, and the PR text is untrusted. Tests run through the MCP server's test_run tool instead.
+  --disallowedTools Bash WebFetch WebSearch
   --max-turns "$max_turns"
   --output-format stream-json --verbose
 )

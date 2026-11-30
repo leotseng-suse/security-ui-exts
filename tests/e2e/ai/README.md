@@ -17,7 +17,8 @@ Needs Claude Code (`claude`) logged in, `jq`, and a Rancher that runs the PR's b
 ```sh
 cd tests/e2e
 source ~/.e2e-local/env          # RANCHER_URL, TEST_USERNAME, TEST_PASSWORD
-ai/generate-from-pr.sh --body ai/examples/registries-clear-filters.md --base hackweek/ai-e2e-agent
+ai/generate-from-pr.sh --body ai/examples/registries-clear-filters.md --base hackweek/ai-e2e-agent \
+  --agent-model claude-sonnet-5-5   # on Vertex/Bedrock; the "sonnet" alias is an older model there
 ai/generate-from-pr.sh --pr 12   # from GitHub; set GH_REPO=<owner>/<repo> when working in a fork
 ```
 
