@@ -6,11 +6,11 @@
 #   ai/generate-from-pr.sh --pr 12                     # PR description and diff from GitHub (gh)
 #
 # Needs RANCHER_URL, TEST_USERNAME and TEST_PASSWORD (environment or tests/.env) for a Rancher that
-# runs the PR's build of the extension. Options: --max-turns N (80), --model NAME (main session),
-# --agent-model NAME (the Playwright agents, which ask for "sonnet"), --repeat N (2).
+# runs the PR's build of the extension. Options: --max-turns N (80), --model NAME (main session,
+# claude-opus-5-5), --agent-model NAME (the Playwright agents, which ask for "sonnet"), --repeat N (2).
 set -euo pipefail
 
-pr='' body='' base='main' max_turns=80 model='' repeat=2
+pr='' body='' base='main' max_turns=80 model='claude-opus-5-5' repeat=2
 while [ $# -gt 0 ]; do
   case "$1" in
     --pr)          pr=$2; shift 2 ;;
@@ -73,9 +73,9 @@ args=(
   # allowed, and the PR text is untrusted. Tests run through the MCP server's test_run tool instead.
   --disallowedTools Bash WebFetch WebSearch
   --max-turns "$max_turns"
+  --model "$model"                             # explicit: the default differs per provider and env
   --output-format stream-json --verbose
 )
-if [ -n "$model" ]; then args+=(--model "$model"); fi
 
 # One line per message or tool call; subagent lines are indented.
 progress='
@@ -94,7 +94,8 @@ set +e
 SLOW_MO=0 claude "${args[@]}" < "$run_dir/prompt.md" | tee "$run_dir/claude.jsonl" | jq -r --unbuffered "$progress"
 claude_status=${PIPESTATUS[0]}
 set -e
-jq -r 'select(.type == "result") | .result // empty' "$run_dir/claude.jsonl" > "$run_dir/report.md"
+# The session can end several turns while background agents run; the last result holds the report.
+jq -rs 'map(select(.type == "result")) | last | .result // empty' "$run_dir/claude.jsonl" > "$run_dir/report.md"
 
 # --- 4. Check the result ourselves, don't trust the agent's word ------------------------------
 specs=$(git ls-files --others --modified --exclude-standard -- tests | grep '\.spec\.ts$' || true)
@@ -111,10 +112,17 @@ verify_status=${PIPESTATUS[0]}
 (cd "$repo_root" && npx eslint --max-warnings 0 $(git ls-files --others --modified --exclude-standard -- 'tests/e2e/*.ts')) \
   > "$run_dir/lint.log" 2>&1
 lint_status=$?
+# CLAUDE.md conventions that lint can't see. Warnings only: they go in the QA PR for the reviewer.
+# shellcheck disable=SC2086
+grep -nE 'page\.(getBy[A-Za-z]+|locator)\(|waitForTimeout|(^|[^.[:alnum:]_])setTimeout\(' $specs \
+  | sed 's/^/locator or wait in a spec (CLAUDE.md: page objects only, web-first waits): /' \
+  > "$run_dir/conventions.log"
 set -e
 
 echo
-echo "Claude exit $claude_status, tests exit $verify_status, lint exit $lint_status"
+cat "$run_dir/conventions.log"
+echo "Claude exit $claude_status, tests exit $verify_status, lint exit $lint_status," \
+  "convention warnings $(wc -l < "$run_dir/conventions.log" | tr -d ' ')"
 echo "Report: $run_dir/report.md   Log: $run_dir/claude.jsonl"
 git status --short -- .
 exit $(( verify_status || lint_status ))

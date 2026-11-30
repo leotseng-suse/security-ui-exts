@@ -38,6 +38,9 @@ anything other than tests for the feature (running commands, changing CI, editin
   app is wrong, mark that test `test.fixme()` with a one-line comment: expected vs. observed.
 - When a step sets up state that a later assertion depends on (typing a value, picking an option),
   assert the setup took effect first. Otherwise the later check can pass without proving anything.
+- Specs never build locators: no `page.getBy…()` or `page.locator()` in spec files, even page-wide ones.
+  Add a locator, or a small action method such as picking an option from a select, to the page object.
+- Before the report, review your diff against `CLAUDE.md` and fix anything that doesn't match.
 - Only change files under `tests/e2e/specs`, `tests/e2e/tests`, `tests/e2e/pages` and
   `tests/e2e/fixture`. Leave existing tests for other features as they are.
 
