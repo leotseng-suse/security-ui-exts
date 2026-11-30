@@ -41,11 +41,13 @@ if [ -n "$pr" ]; then
 {{.url}}
 
 {{.body}}' > "$run_dir/pr.md"
-  gh pr diff "$pr" > "$run_dir/pr.diff"
+  gh pr diff "$pr" --exclude yarn.lock --exclude tests/e2e/package-lock.json > "$run_dir/pr.diff"
 else
   cp "$body" "$run_dir/pr.md"
   git -C "$repo_root" diff "$base...HEAD" -- . ':!yarn.lock' ':!tests/e2e/package-lock.json' > "$run_dir/pr.diff"
 fi
+# The GitHub token was only needed above. Keep it away from Claude and from the tests it writes and runs.
+unset GH_TOKEN GITHUB_TOKEN
 
 # Gate: only run when the PR asks for tests and lists at least one real scenario.
 if ! grep -q '^## E2E test request' "$run_dir/pr.md" ||

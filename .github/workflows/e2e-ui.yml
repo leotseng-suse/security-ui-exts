@@ -2,6 +2,7 @@ name: E2E UI Tests
 
 permissions:
   contents: read
+  pull-requests: read  # AI mode reads the PR description and diff
 
 on:
   workflow_dispatch:
@@ -65,8 +66,27 @@ on:
       - 'tests/e2e/**'
       - '.github/workflows/e2e-ui.yml'
 
+  # AI mode, called by e2e-ai.yml: same environment, but instead of running the suite, Claude writes
+  # tests for one PR (tests/e2e/ai/generate-from-pr.sh) and the job uploads them as a patch
+  workflow_call:
+    inputs:
+      ai_pr:
+        description: Pull request to write tests for. Its head is checked out and built.
+        type: string
+        required: true
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: true
+      # Optional, as in the other triggers
+      DOCKERHUB_USERNAME: { required: false }
+      DOCKERHUB_PASSWORD: { required: false }
+      APPCO_USERNAME: { required: false }
+      APPCO_PASSWORD: { required: false }
+      QASE_TESTOPS_API_TOKEN: { required: false }
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # In AI mode github.workflow is the caller's name, so these groups don't clash with normal runs
+  group: ${{ github.workflow }}-${{ inputs.ai_pr || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -85,8 +105,8 @@ env:
   SCANNER_FROM: ${{ inputs.scanner || 'helm-repo' }}
   SBOMSCANNER_VERSION: ${{ inputs.sbomscanner || '' }}
   SBOMSCANNER_NS: cattle-sbomscanner-system
-  # smoke: one page-load test per page, no data seed. ui: every @ui test
-  TEST_SUITE: ${{ github.event_name == 'push' && 'smoke' || 'ui' }}
+  # smoke: one page-load test per page, no data seed. ui: every @ui test. ai: Claude writes tests, see AI mode
+  TEST_SUITE: ${{ inputs.ai_pr && 'ai' || github.event_name == 'push' && 'smoke' || 'ui' }}
 
 jobs:
   e2e:
@@ -96,8 +116,10 @@ jobs:
       # ================================================================================================
       # Cluster + Rancher
 
+      # AI mode builds the PR head, not the merge commit, so the generated patch applies to the PR branch
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ai_pr && format('refs/pull/{0}/head', inputs.ai_pr) || '' }}
           persist-credentials: false
 
       # Rancher install scripts shared with kubewarden-ui
@@ -431,7 +453,7 @@ jobs:
       # Feeds the Qase run (title, description, tags) and the GitHub job summary.
       - name: Summarize test environment
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ inputs.ai_pr || github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           # Installed chart version of a Helm release: "0.13.0 (app v0.13.0)"
@@ -453,7 +475,7 @@ jobs:
           cnpg=$(helm_ver cnpg-system cnpg)
 
           if [ "$UI_FROM" == source ]; then
-            sha=${PR_HEAD_SHA:-$GITHUB_SHA}
+            sha=${PR_HEAD_SHA:-$(git rev-parse HEAD)}
             ref=${PR_NUMBER:+PR#$PR_NUMBER}
             ref=${ref:-$GITHUB_REF_NAME}
             ui="$ref@${sha:0:7}"
@@ -507,6 +529,7 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Run tests
+        if: ${{ !inputs.ai_pr }}
         working-directory: tests/e2e
         timeout-minutes: 60
         run: |
@@ -542,7 +565,7 @@ jobs:
           # QASE_RUN_TITLE / QASE_RUN_DESCRIPTION / QASE_RUN_TAGS come from "Summarize test environment"
 
       - name: Link Qase run
-        if: always()
+        if: always() && !inputs.ai_pr
         run: |
           # "[INFO] qase: Run 1579 completed"
           run_id=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/playwright.log" 2>/dev/null | grep -oP 'qase: Run \K[0-9]+(?= completed)' | tail -1) || true
@@ -558,6 +581,74 @@ jobs:
           fi
         env:
           QASE_PROJECT: ${{ vars.QASE_TESTOPS_PROJECT }}
+
+      # ================================================================================================
+      # AI mode: Claude writes tests for the PR's "E2E test request" (prompt: .github/prompts/e2e-from-pr.md).
+      # The PR text is untrusted, so this job only gets a read-only token; e2e-ai.yml opens the QA PR.
+
+      - name: Install Claude Code
+        if: inputs.ai_pr
+        run: npm install -g @anthropic-ai/claude-code@2.1.304  # zizmor: ignore[adhoc-packages] pinned CLI, not a project dependency
+
+      - name: Write tests with Claude
+        if: inputs.ai_pr
+        id: ai
+        working-directory: tests/e2e
+        timeout-minutes: 45
+        run: |
+          status=0
+          ai/generate-from-pr.sh --pr "$AI_PR" || status=$?
+          if [ "$status" -eq 2 ]; then
+            echo "::notice title=No E2E test request::PR #$AI_PR has no filled-in E2E test request section; nothing to do."
+            exit 0
+          fi
+          exit "$status"
+        env:
+          AI_PR: ${{ inputs.ai_pr }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ github.token }}  # gh pr view/diff only; the script hides it from Claude
+          GH_REPO: ${{ github.repository }}
+          RUN_DIR: ${{ runner.temp }}/ai-e2e
+          CI: true
+          SHOW_CONSOLE_ERRORS: false
+
+      # Only the folders Claude may change go into the patch; e2e-ai.yml checks that again before applying it
+      - name: Package tests for the QA PR
+        if: ${{ !cancelled() && (steps.ai.outcome == 'success' || steps.ai.outcome == 'failure') }}
+        env:
+          RUN_DIR: ${{ runner.temp }}/ai-e2e
+          OUTCOME: ${{ steps.ai.outcome }}
+        run: |
+          mkdir -p "$RUN_DIR"
+          allowed=(tests/e2e/specs tests/e2e/tests tests/e2e/pages tests/e2e/fixture)
+          # New files only show up in git diff after an intent-to-add
+          git ls-files -z --others --exclude-standard -- "${allowed[@]}" | xargs -0 -r git add -N --
+          git diff --binary -- "${allowed[@]}" > "$RUN_DIR/tests.patch"
+          git diff --name-only -- tests/e2e "${allowed[@]/#/:!}" > "$RUN_DIR/ignored-changes.txt"
+          git diff --stat -- "${allowed[@]}"
+
+          {
+            echo "## Claude e2e tests: $OUTCOME"
+            if [ -s "$RUN_DIR/ignored-changes.txt" ]; then
+              echo "Changes outside the test folders, left out of the patch:"
+              sed 's/^/- /' "$RUN_DIR/ignored-changes.txt"
+            fi
+            cat "$RUN_DIR/report.md" 2>/dev/null || echo "No report; see the step log."
+            if [ -s "$RUN_DIR/conventions.log" ]; then
+              echo "### Convention warnings"
+              echo '```'
+              cat "$RUN_DIR/conventions.log"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && (steps.ai.outcome == 'success' || steps.ai.outcome == 'failure') }}
+        with:
+          name: ai-e2e-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ai-e2e/
+          retention-days: 15
+          if-no-files-found: error
 
       # ================================================================================================
       # Artifacts & diagnostics
