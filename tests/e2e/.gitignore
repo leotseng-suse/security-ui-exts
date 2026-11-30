@@ -20,3 +20,6 @@ summary.out
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# AI e2e generator run output
+/ai/.runs/
