@@ -104,3 +104,25 @@ One scenario = one test; each numbered step = one `test.step` with soft assertio
     - expect: Items are Edit Config, Edit YAML, Clone, Delete
     - Press Escape
     - expect: Menu is closed
+
+#### 1.6. limits the registry name to 63 characters
+
+**File:** `tests/ui/registries.spec.ts`
+
+**Tags:** @ui
+
+**Steps:**
+  1. Click Create (inside the test), keep the default Type 'OCI Distribution' and URI 'ghcr.io'
+  2. a 63-character name is accepted
+    - Type a 63-character name
+    - expect: Name has that 63-character value
+    - expect: No name error is shown; Create is enabled
+    - expect: Note: Do not click Create
+  3. a 64-character name shows the error and disables Create
+    - Type one more character
+    - expect: Name has 64 characters
+    - expect: 'Name must be 63 characters or fewer' is shown under the Name field; Create is disabled
+  4. deleting the extra character clears the error
+    - Press Backspace
+    - expect: Name has 63 characters again
+    - expect: The error is gone; Create is enabled again

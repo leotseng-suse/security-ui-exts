@@ -100,6 +100,35 @@ test.describe('Registries Configuration', { tag: '@ui' }, () => {
     });
   });
 
+  // Expected: 63 characters show no error and leave Create enabled. Observed: error shown and Create disabled (nameError uses `>=`).
+  test.fixme('limits the registry name to 63 characters', async({ registriesPage }) => {
+    await registriesPage.openCreateForm();
+    const form = registriesPage.createForm;
+    const name63 = 'a'.repeat(63);
+
+    // Default Type "OCI Distribution" and URI "ghcr.io" are kept, so the name is the only field that decides Create.
+    await test.step('a 63-character name is accepted', async() => {
+      await form.name.fill(name63);
+      await expect(form.name).toHaveValue(name63);
+      await expect.soft(form.nameError).toBeHidden();
+      await expect.soft(form.submitButton).toBeEnabled();
+    });
+
+    await test.step('a 64-character name shows the error and disables Create', async() => {
+      await form.name.press('a');
+      await expect(form.name).toHaveValue(`${ name63 }a`);
+      await expect.soft(form.nameError).toHaveText('Name must be 63 characters or fewer');
+      await expect.soft(form.submitButton).toBeDisabled();
+    });
+
+    await test.step('deleting the extra character clears the error', async() => {
+      await form.name.press('Backspace');
+      await expect(form.name).toHaveValue(name63);
+      await expect.soft(form.nameError).toBeHidden();
+      await expect.soft(form.submitButton).toBeEnabled();
+    });
+  });
+
   test('shows the registry detail page', { tag: '@needs-data' }, async({ registriesPage }) => {
     await registriesPage.openFirstRegistry();
     const detail = registriesPage.detail;
