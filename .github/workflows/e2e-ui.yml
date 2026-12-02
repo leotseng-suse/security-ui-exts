@@ -75,8 +75,11 @@ on:
         type: string
         required: true
     secrets:
-      # Checked in "Write tests with Claude", so a missing key fails there with a clear message
-      ANTHROPIC_API_KEY: { required: false }
+      # Claude runs on Amazon Bedrock. Checked in "Write tests with Claude", so missing credentials fail there
+      # with a clear message. AWS_SESSION_TOKEN is only needed for temporary credentials.
+      AWS_ACCESS_KEY_ID: { required: false }
+      AWS_SECRET_ACCESS_KEY: { required: false }
+      AWS_SESSION_TOKEN: { required: false }
       # Optional, as in the other triggers
       DOCKERHUB_USERNAME: { required: false }
       DOCKERHUB_PASSWORD: { required: false }
@@ -596,7 +599,8 @@ jobs:
         working-directory: tests/e2e
         timeout-minutes: 45
         run: |
-          [ -n "$ANTHROPIC_API_KEY" ] || { echo "::error::Set the ANTHROPIC_API_KEY repository secret"; exit 1; }
+          [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$AWS_SECRET_ACCESS_KEY" ] \
+            || { echo "::error::Set the AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY repository secrets (Bedrock access key)"; exit 1; }
           status=0
           ai/generate-from-pr.sh --pr "$AI_PR" || status=$?
           if [ "$status" -eq 2 ]; then
@@ -606,7 +610,11 @@ jobs:
           exit "$status"
         env:
           AI_PR: ${{ inputs.ai_pr }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_USE_BEDROCK: 1
+          AWS_REGION: us-east-1
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
           GH_TOKEN: ${{ github.token }}  # gh pr view/diff only; the script hides it from Claude
           GH_REPO: ${{ github.repository }}
           RUN_DIR: ${{ runner.temp }}/ai-e2e
