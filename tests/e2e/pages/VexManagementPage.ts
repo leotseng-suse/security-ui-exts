@@ -19,6 +19,7 @@ export class VexManagementPage {
     readonly name: Locator;
     readonly description: Locator;
     readonly uri: Locator;
+    readonly uriError: Locator;
     readonly enabledCheckbox: Locator;
     readonly cancelButton: Locator;
     readonly editAsYamlButton: Locator;
@@ -53,6 +54,8 @@ export class VexManagementPage {
       name:             main.getByRole('textbox', { name: 'Name' }),
       description:      main.getByRole('textbox', { name: 'Description' }),
       uri:              main.getByRole('textbox', { name: 'VEX hub URI' }),
+      // The error <p> is not linked to the input (no aria-describedby), so match it by test id.
+      uriError:         main.getByTestId('imageScanner-vexManagement-cru-uri-error'),
       enabledCheckbox:  main.getByRole('checkbox', { name: /^Enabled/ }),
       cancelButton:     main.getByTestId('form-cancel'),
       editAsYamlButton: main.getByTestId('form-yaml'),
