@@ -98,3 +98,30 @@ One scenario = one test; each numbered step = one `test.step` with soft assertio
     - expect: Items are Edit configuration, Edit YAML, Clone, Delete
     - Press Escape
     - expect: Menu is closed
+
+#### 1.6. validates the vex hub uri and enables create only when the form is valid
+
+**File:** `tests/ui/vex-management.spec.ts`
+
+**Tags:** @ui
+
+**Steps:**
+  1. Click Create (inside the test, not in beforeEach)
+  2. empty form disables Create and shows no uri error
+    - expect: Create (data-testid form-save) is disabled
+    - expect: The uri error (data-testid imageScanner-vexManagement-cru-uri-error) is not present
+  3. http uri shows an error and keeps Create disabled
+    - Fill VEX hub URI with http://example.com/vex
+    - expect: URI field has the value http://example.com/vex (assert first)
+    - expect: 'Enter a URI that starts with https://' is shown under the field
+    - expect: Create is disabled
+  4. https uri clears the error but Create stays disabled without a name
+    - Fill VEX hub URI with https://example.com/vex
+    - expect: URI field has the value https://example.com/vex (assert first)
+    - expect: The uri error is gone
+    - expect: Create is still disabled because Name is empty
+  5. typing a name enables Create
+    - Fill Name with e2e-vex-validation
+    - expect: Name field has the value e2e-vex-validation (assert first)
+    - expect: Create is enabled
+    - expect: Note: Do not click Create

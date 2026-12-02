@@ -86,6 +86,37 @@ test.describe('VEX Management', { tag: '@ui' }, () => {
     });
   });
 
+  // Only fills the form; Create is never clicked.
+  test('validates the vex hub uri and enables create only when the form is valid', async({ vexManagementPage }) => {
+    await vexManagementPage.openCreateForm();
+    const form = vexManagementPage.createForm;
+
+    await test.step('empty form disables Create and shows no uri error', async() => {
+      await expect.soft(form.submitButton).toBeDisabled();
+      await expect.soft(form.uriError).toBeHidden();
+    });
+
+    await test.step('http uri shows an error and keeps Create disabled', async() => {
+      await form.uri.fill('http://example.com/vex');
+      await expect(form.uri).toHaveValue('http://example.com/vex');
+      await expect.soft(form.uriError).toHaveText('Enter a URI that starts with https://');
+      await expect.soft(form.submitButton).toBeDisabled();
+    });
+
+    await test.step('https uri clears the error but Create stays disabled without a name', async() => {
+      await form.uri.fill('https://example.com/vex');
+      await expect(form.uri).toHaveValue('https://example.com/vex');
+      await expect.soft(form.uriError).toBeHidden();
+      await expect.soft(form.submitButton).toBeDisabled();
+    });
+
+    await test.step('typing a name enables Create', async() => {
+      await form.name.fill('e2e-vex-validation');
+      await expect(form.name).toHaveValue('e2e-vex-validation');
+      await expect.soft(form.submitButton).toBeEnabled();
+    });
+  });
+
   test('shows the vex hub detail page', { tag: '@needs-data' }, async({ vexManagementPage }) => {
     await vexManagementPage.openFirstVexHub();
     const detail = vexManagementPage.detail;
