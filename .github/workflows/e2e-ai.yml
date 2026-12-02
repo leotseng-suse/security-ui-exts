@@ -17,7 +17,7 @@ on:
         required: true
 
 jobs:
-  # Environment and tests come from e2e-ui.yml in AI mode. Read-only token, plus the Claude key.
+  # Environment and tests come from e2e-ui.yml in AI mode. Read-only token, plus the AWS credentials for Claude on Bedrock.
   generate:
     # PRs from other repositories get no secrets, and a PR into their branch can't be opened from here
     if: >-
@@ -30,7 +30,9 @@ jobs:
     with:
       ai_pr: ${{ inputs.pr || github.event.pull_request.number }}
     secrets:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}  # only for temporary credentials
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}  # optional, avoids Docker Hub rate limits
       DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
 

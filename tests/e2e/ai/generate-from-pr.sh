@@ -10,7 +10,7 @@
 # claude-opus-5-5), --agent-model NAME (the Playwright agents, which ask for "sonnet"), --repeat N (2).
 set -euo pipefail
 
-pr='' body='' base='main' max_turns=80 model='claude-opus-5-5' repeat=2
+pr='' body='' base='main' max_turns=80 model='' repeat=2
 while [ $# -gt 0 ]; do
   case "$1" in
     --pr)          pr=$2; shift 2 ;;
@@ -25,6 +25,12 @@ while [ $# -gt 0 ]; do
     *)           echo "unknown option: $1" >&2; exit 64 ;;
   esac
 done
+# On Amazon Bedrock the model IDs carry a region prefix; the "sonnet" alias would pick an older model.
+if [ -n "${CLAUDE_CODE_USE_BEDROCK:-}" ]; then
+  model=${model:-us.anthropic.claude-opus-5-5}
+  export ANTHROPIC_DEFAULT_SONNET_MODEL=${ANTHROPIC_DEFAULT_SONNET_MODEL:-us.anthropic.claude-sonnet-5-5}
+fi
+model=${model:-claude-opus-5-5}
 if [ -z "$pr" ] && [ -z "$body" ]; then
   echo "pass --pr <number> or --body <file>" >&2; exit 64
 fi
