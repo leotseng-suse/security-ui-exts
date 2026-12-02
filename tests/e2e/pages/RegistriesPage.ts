@@ -28,6 +28,7 @@ export class RegistriesPage {
     readonly heading: Locator;
     readonly namespace: Locator;
     readonly name: Locator;
+    readonly nameError: Locator;
     readonly description: Locator;
     readonly type: Locator;
     readonly uri: Locator;
@@ -80,6 +81,7 @@ export class RegistriesPage {
       heading:               main.getByRole('heading', { level: 1, name: /^Registries Configuration:?\s*Create$/ }),
       namespace:             labeledSelect(main, 'Namespace'),
       name:                  main.getByRole('textbox', { name: 'Registry' }),
+      nameError:             main.getByTestId('registry-name-error'),
       description:           main.getByRole('textbox', { name: 'Description' }),
       type:                  labeledSelect(main, 'Type'),
       uri:                   main.getByRole('textbox', { name: 'URI' }),
