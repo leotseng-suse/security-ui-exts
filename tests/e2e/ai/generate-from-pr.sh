@@ -114,7 +114,7 @@ echo "Verifying: $specs"
 set +e
 # shellcheck disable=SC2086  # one argument per spec file
 TEST_RETRIES=0 npx playwright test $specs --project=chromium --retries=0 --repeat-each="$repeat" \
-  --reporter=line 2>&1 | tee "$run_dir/verify.log"
+  --reporter=line,html 2>&1 | tee "$run_dir/verify.log"
 verify_status=${PIPESTATUS[0]}
 # shellcheck disable=SC2046
 (cd "$repo_root" && npx eslint --max-warnings 0 $(git ls-files --others --modified --exclude-standard -- 'tests/e2e/*.ts')) \
