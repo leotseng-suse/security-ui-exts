@@ -18,6 +18,7 @@ export class RegistriesPage {
   readonly uriFilter: Locator;
   readonly repositoriesFilter: Locator;
   readonly statusFilter: Locator;
+  readonly clearFiltersButton: Locator;
 
   readonly startScanButton: Locator;
   readonly deleteButton: Locator;
@@ -69,6 +70,7 @@ export class RegistriesPage {
     this.uriFilter = filterTextbox(main, 'URI');
     this.repositoriesFilter = filterTextbox(main, 'Repositories');
     this.statusFilter = filterSelect(main, 'Status');
+    this.clearFiltersButton = main.getByRole('button', { name: 'Clear filters' });
 
     this.startScanButton = main.getByRole('button', { name: 'Start scan' });
     this.deleteButton = main.getByRole('button', { name: 'Delete' });
@@ -124,6 +126,12 @@ export class RegistriesPage {
   async openCreateForm() {
     await this.createButton.click();
     await expect(this.createForm.heading).toBeVisible();
+  }
+
+  // The vue-select option list is appended outside the filter row, so look up the option page-wide.
+  async selectStatusFilter(status: string) {
+    await this.statusFilter.click();
+    await this.page.getByRole('option', { name: status, exact: true }).click();
   }
 
   async openFirstRegistry() {
