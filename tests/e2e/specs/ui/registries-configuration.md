@@ -104,3 +104,27 @@ One scenario = one test; each numbered step = one `test.step` with soft assertio
     - expect: Items are Edit Config, Edit YAML, Clone, Delete
     - Press Escape
     - expect: Menu is closed
+
+#### 1.6. clears every filter with the clear filters button
+
+**File:** `tests/ui/registries.spec.ts`
+
+**Tags:** @ui
+
+**Steps:**
+  1. Clear filters is disabled by default
+    - expect: 'Clear filters' button is visible and disabled
+  2. typing in the Registry filter enables Clear filters
+    - Type 'e2e' into the Registry search
+    - expect: Registry filter has value 'e2e' (setup check)
+    - expect: 'Clear filters' is enabled
+  3. Clear filters resets every filter
+    - Click 'Clear filters'
+    - expect: Registry, URI and Repositories searches are empty
+    - expect: Status filter shows 'Any'
+    - expect: 'Clear filters' is disabled again
+    - expect: Note: do not assert row filtering; must work on an empty table
+  4. changing only the Status filter enables Clear filters
+    - Open the Status select and pick 'Failed'
+    - expect: Status filter shows 'Failed' (setup check)
+    - expect: 'Clear filters' is enabled
