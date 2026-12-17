@@ -1,5 +1,7 @@
 # AI-written e2e tests from a PR description (hack week PoC)
 
+Results, known problems and next steps: [HACKWEEK.md](HACKWEEK.md).
+
 `generate-from-pr.sh` reads a PR's description and diff, has Claude Code drive the Playwright test agents
 (planner, generator, healer in `../.claude/agents/`) against a running Rancher, then re-runs the new
 tests itself with `--retries=0 --repeat-each=2` and lints them.
@@ -42,7 +44,8 @@ hand with a PR number.
    pushes `ai-e2e/pr-<N>`, and opens a PR into the PR's branch with the agent's report as description.
    Running again updates the same QA PR.
 
-Needs the `ANTHROPIC_API_KEY` secret and *Settings > Actions > Allow GitHub Actions to create and approve pull
+Claude runs on Amazon Bedrock. Needs the `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` secrets
+(run `ai/refresh-bedrock-secrets.sh`; the temporary credentials last about an hour) and *Settings > Actions > Allow GitHub Actions to create and approve pull
 requests*. Only PRs from branches in the same repository; forks get no secrets.
 
 PoC limits:
